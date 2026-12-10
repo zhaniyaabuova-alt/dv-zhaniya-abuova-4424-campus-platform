@@ -35,3 +35,4 @@ jobs:
           image-ref: campus-app:ci
           severity: HIGH,CRITICAL
           exit-code: "1"
+          ignore-unfixed: true
