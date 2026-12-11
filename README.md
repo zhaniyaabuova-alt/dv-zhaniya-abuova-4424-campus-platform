@@ -1,131 +1,174 @@
 # Language exchange — dv-zhaniya-abuova-4424
 
-> **CSS4003 DevOps 2 — Final Project template (Narxoz University).** Click **“Use this template”** to create your own public repo.
-> Assignment: [final-project.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project.pdf) · Rubric: [final-project-rubric.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-rubric.pdf) · Report template: [final-project-report-template.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-report-template.pdf) · Free tier guide: [free-tier-guide.pdf](https://weeebdev-edu.github.io/css4003/pdfs/free-tier-guide.pdf)
+CSS4003 DevOps 2 final project **“My Service in Production”** by **Zhaniya Abuova (s23068299)**.
 
+The app is the course `campus-app` (FastAPI) themed as **Language exchange**: students post language-exchange
+offers (for example “Kazakh ↔ English, Tuesday evenings”). The project is the platform around the app:
+AWS network, k3s, self-hosted MySQL with roles and backups, secrets in SSM Parameter Store, security gates,
+Prometheus/Grafana, Fluent Bit → CloudWatch Logs, GitHub Actions CI/CD and Terraform.
 
-A small, production-shaped web service that you **deploy and operate** for your
-final project. The app is done for you, already observable and configurable.
-Your job is everything around it: infrastructure, containers, orchestration,
-CI/CD, secrets, monitoring, logging, security and the database.
-
-Click **Use this template** to create your own repository (public, so it works
-as a portfolio). Read your course's final-project assignment for the exact
-requirements and your personal variant.
-
-## What the app does
-
-- Stores **items** (title, description) in a relational database:
-  **PostgreSQL** or **MySQL**.
-- Stores **attachments** in object storage: a local folder, **Amazon S3** or
-  **Google Cloud Storage**.
-- Optionally records every write as an event in **ClickHouse** (analytics).
-- Exposes **health checks**, **Prometheus metrics** and **JSON logs**.
-- Has a **password policy checker** you can use in your security checks.
-
-## Run it locally (5 minutes)
-
-You need Docker with Compose.
-
-```bash
-cp .env.example .env            # edit the values; never commit .env
-docker compose up --build       # app + PostgreSQL
-curl localhost:8000/readyz      # {"ready":true,...}
-curl -X POST localhost:8000/api/items -H 'content-type: application/json' -d '{"title":"hello"}'
-```
-
-Other local setups:
-
-```bash
-# MySQL instead of PostgreSQL: switch DB_URL in .env to the mysql line, then
-docker compose --profile mysql up --build
-# ClickHouse analytics: uncomment CLICKHOUSE_URL in .env, then
-docker compose --profile clickhouse up --build
-# Prometheus (:9090) + Grafana (:3000, admin / GRAFANA_ADMIN_PASSWORD) with a ready dashboard
-docker compose --profile monitoring up --build
-# Port already taken on your machine? APP_PORT=8080 GRAFANA_PORT=3300 docker compose ...
-```
-
-Run the tests and the linter without Docker:
-
-```bash
-make venv && make test && make lint
-```
-
-## Configuration (environment variables)
-
-Every setting is an environment variable. **Any secret can instead be read from
-a file**: set `NAME_FILE=/path/to/file` (this is how Kubernetes and Docker
-secrets are mounted).
-
-| Variable | Required | Example / default | Meaning |
-|---|---|---|---|
-| `SECRET_KEY` | **yes** | 48 random chars | App secret. The app refuses to start if it's missing or shorter than 32 characters. |
-| `DB_URL` | **yes** | `postgresql+psycopg://app_rw:${DB_PASSWORD}@db:5432/campus` | Database. Use `mysql+pymysql://...` for MySQL. |
-| `DB_PASSWORD` | if `DB_URL` has `${DB_PASSWORD}` | from your secret manager | Filled into `DB_URL` and URL-encoded by the app. |
-| `CLICKHOUSE_URL` | no | `clickhouse://analytics:PW@clickhouse:8123/campus` | Enables the ClickHouse events table. |
-| `STORAGE_BACKEND` | no | `local` · `s3` · `gcs` | Where attachments go. |
-| `BUCKET` | for s3/gcs | `ivanov-230103-files` | Bucket name (or a folder for `local`). |
-| `APP_NAME` | no | `campus-app` | Shown on the home page. |
-| `APP_OWNER` | no | `Ivanov Ivan (230103001)` | **Put your name and ID here.** Shown on `/` and `/info`. |
-| `APP_VERSION`, `GIT_SHA` | no | set by your CI | Shown on `/info`; useful to prove which release is running. |
-| `LOG_LEVEL`, `LOG_FORMAT` | no | `INFO`, `json` | Logging. Keep JSON in production. |
-| `PASSWORD_MIN_LENGTH` | no | `12` | Used by the password checker. |
-
-Cloud credentials are **not** configured here. boto3 (AWS) and
-google-cloud-storage (GCP) use their default credential chains: an instance
-role or service account in the cloud, `AWS_ENDPOINT_URL` for local emulators.
-Never put access keys in the image, the repo or `.env` files you commit.
-
-## Endpoints
-
-| Method & path | What it does |
+| | |
 |---|---|
-| `GET /` | HTML page with app name, owner, version and the host that served it |
-| `GET /info` | JSON: version, git sha, hostname, db engine, storage backend |
-| `GET /healthz` | Liveness: the process is up (no dependencies checked) |
-| `GET /readyz` | Readiness: database and storage reachable, else **503** |
-| `GET /metrics` | Prometheus: `http_requests_total`, `http_request_duration_seconds`, `items_total`, `db_up` |
-| `GET/POST /api/items` | List (with `limit`, `offset`) / create items |
-| `GET/PUT/DELETE /api/items/{id}` | Read / update / delete one item |
-| `POST/GET /api/items/{id}/attachment` | Upload / download a file (multipart field `file`, max 10 MB) |
-| `POST /api/admin/check-password` | `{"password": "..."}` → which policy rules pass |
+| Live URL (while the lab is running) | `http://<elastic-ip>/` (from `terraform output node_public_ip`) |
+| Grafana | `http://grafana.<elastic-ip>.nip.io` (dashboard “dv-zhaniya-abuova-4424 · Language exchange · RED”) |
+| Logs | CloudWatch Logs group `/dv-zhaniya-abuova-4424/k8s` |
+| Demo video | _link added after recording_ |
+| Report | `docs/report.pdf` |
 
-Interactive API docs: `http://localhost:8000/docs`.
+## My variant
 
-## What's in the repo
+| Field | Value | Where it is applied |
+|---|---|---|
+| theme | Language exchange | `k8s/app/configmap.yaml` (`APP_NAME`), README title |
+| resource_prefix | dv-zhaniya-abuova-4424 | `infra/terraform/variables.tf`, every k8s name, namespace |
+| vpc_cidr | 10.194.0.0/16 | `infra/terraform/variables.tf` (public 10.194.1.0/24, private 10.194.2.0/24) |
+| db_engine | mysql (self-hosted) | `k8s/mysql/statefulset.yaml` (MySQL 8.4 StatefulSet + PVC) |
+| clickhouse_required | no | — |
+| cluster | k3s-1-node | `infra/terraform/user_data.sh.tftpl` |
+| logging_stack | cloud-logging-fluentbit | `monitoring/fluent-bit-values.yaml` |
+| password_min_length | 15 | `k8s/mysql/01-init.sh` (validate_password), `PASSWORD_MIN_LENGTH` in configmap and CI |
+| password_require_symbol | yes | `validate_password.special_char_count = 1`, `ops/check-password-policy.sh` |
+| hpa_cpu_target | 70 % | `k8s/app/hpa.yaml` |
+| alert_error_rate_pct | 4 % | `k8s/monitoring/prometheus-rules.yaml` (`CampusHighErrorRate`) |
+| alert_p95_ms | 400 ms | `k8s/monitoring/prometheus-rules.yaml` (`CampusHighLatencyP95`) |
+| backup_cron_utc | 36 2 * * * | `ops/systemd/dv-zhaniya-abuova-4424-backup.timer` (`OnCalendar=*-*-* 02:36:00 UTC`) |
+| backup_retention_days | 30 | `infra/terraform/registry_storage.tf` (S3 lifecycle rule) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  user([Users]) -->|HTTP 80| eip[Elastic IP]
+  subgraph aws[AWS us-east-1 · VPC 10.194.0.0/16]
+    subgraph pub[Public subnet 10.194.1.0/24]
+      subgraph node[EC2 t3.large · k3s-1-node · LabInstanceProfile]
+        traefik[Traefik ingress]
+        subgraph ns[namespace dv-zhaniya-abuova-4424]
+          app1[app pod 1]
+          app2[app pod 2]
+          hpa{{HPA 70% CPU}}
+          mysql[(MySQL 8.4 StatefulSet + PVC<br/>ClusterIP only)]
+          exp[mysqld-exporter]
+        end
+        subgraph mon[namespace monitoring]
+          prom[Prometheus + Alertmanager]
+          graf[Grafana]
+        end
+        fb[Fluent Bit DaemonSet]
+        runner[GitHub self-hosted runner]
+        timer[systemd timer 02:36 UTC<br/>ops/backup.sh]
+      end
+    end
+    priv[Private subnet 10.194.2.0/24<br/>no internet route]
+    ecr[(ECR dv-zhaniya-abuova-4424/campus-app<br/>SHA + semver tags)]
+    ssm[(SSM Parameter Store<br/>SecureString)]
+    s3b[(S3 backups · 30-day lifecycle)]
+    s3u[(S3 uploads)]
+    cw[(CloudWatch Logs · 7 days)]
+  end
+  eip --> traefik --> app1 & app2
+  app1 & app2 --> mysql
+  app1 & app2 --> s3u
+  exp --> mysql
+  prom --> app1 & app2 & exp
+  graf --> prom
+  fb --> cw
+  timer --> mysql
+  timer --> s3b
+  runner -->|build/push| ecr
+  runner -->|sync-secrets| ssm
+  gh[GitHub Actions<br/>PR checks + gates] -.-> runner
+```
+
+**Public:** only TCP 80/443 (Traefik) from anywhere and SSH 22 from my IP. **Private:** MySQL has only a ClusterIP
+Service and a NetworkPolicy, so it cannot be reached from the internet. The private subnet has no route to the
+internet and is reserved for a second node / DB VM. No NAT gateway and no load balancer (cost, see ADR 0001).
+
+## Repository layout
 
 ```
-app/                 the service (FastAPI, SQLAlchemy, prometheus-client)
-app/sql/             EXAMPLE least-privilege roles for PostgreSQL / MySQL, ClickHouse DDL
-tests/               pytest suite (uses SQLite, no services needed)
-Dockerfile           multi-stage, non-root, with HEALTHCHECK
-compose.yaml         LOCAL development only
-deploy/local/        Prometheus + Grafana config for the local monitoring profile
-.github/workflows/   ci.yml: lint + tests only
+app/                    FastAPI app (from the template)
+infra/terraform/        VPC, subnets, SG, EC2 + k3s bootstrap, EIP, ECR, S3, SSM placeholders, CloudWatch group
+k8s/                    Kustomize: namespace, app (Deployment, Service, Ingress, HPA, PDB), mysql (StatefulSet, NetworkPolicy)
+k8s/monitoring/         ServiceMonitors, alert rules, mysqld-exporter, Grafana dashboard JSON
+monitoring/             Helm values: kube-prometheus-stack, fluent-bit
+ops/                    backup, restore, healthcheck, secrets, deploy, rollback helpers (all `set -euo pipefail`)
+.github/workflows/      ci, security (gitleaks, trivy-image, pip-audit, iac, password-policy), cd, release, rollback
+docs/adr/               architecture decisions
 ```
 
-## What is deliberately left for you
+## Deploy from zero
 
-The template stops at "runs on my laptop". Your project adds, depending on your
-course and variant:
+On the laptop (AWS credentials from Learner Lab → AWS Details):
 
-- **Infrastructure as code** (Terraform) for your cloud: AWS **or** GCP.
-- **Networking**: your own VPC, subnets and firewall rules; the database is
-  never reachable from the internet.
-- **Orchestration**: Kubernetes manifests or a Helm chart (Deployment,
-  Service, Ingress, probes using `/healthz` and `/readyz`, resource limits,
-  autoscaling), or the platform your variant requires.
-- **Database**: your own PostgreSQL / MySQL (and ClickHouse if your variant
-  has it) with separate roles (`admin`, `app_rw`, `app_ro`), a password policy
-  and backups. Start from `app/sql/`, then harden it.
-- **Secrets**: a cloud secret manager (AWS Secrets Manager / SSM Parameter
-  Store, or GCP Secret Manager), delivered to the app as env vars or files.
-- **CI/CD**: extend `ci.yml` with image build, security checks (secret scan,
-  image scan, dependency audit, password policy), push to a registry, deploy
-  and rollback.
-- **Monitoring and logging**: scrape `/metrics`, dashboards, alert rules,
-  central collection of the JSON logs.
+```bash
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars      # put your IP: curl -s https://checkip.amazonaws.com
+terraform init && terraform apply
+cd ../.. && ops/init-secrets.sh                   # strong passwords into SSM (once)
+ssh -i ~/.ssh/labsuser.pem ubuntu@$(terraform -chdir=infra/terraform output -raw node_public_ip)
+```
 
-Keep the app code mostly as it is: you're graded on how you build, ship, secure
-and run it, not on new features.
+On the node (`/opt/campus` is cloned by user data):
+
+```bash
+cd /opt/campus && git pull
+ops/sync-secrets.sh                               # SSM -> Kubernetes Secrets
+ops/build-push.sh $(git rev-parse --short=7 HEAD)
+ops/deploy.sh $(git rev-parse --short=7 HEAD)
+ops/install-monitoring.sh <elastic-ip>
+ops/install-logging.sh
+sudo ops/install-backup-timer.sh
+ops/healthcheck.sh
+```
+
+After that every merge to `main` deploys automatically (workflow `cd`), and every `v*` tag deploys to `prod`
+after approval (workflow `release`).
+
+## Roll back
+
+* One workflow run: **Actions → rollback → Run workflow → `image_tag` = previous version** (e.g. `v0.2.0`).
+* Or one command on the node: `kubectl -n dv-zhaniya-abuova-4424 rollout undo deploy/dv-zhaniya-abuova-4424-app`
+* Or redeploy any tag: `ops/deploy.sh v0.2.0`
+
+## Operations
+
+| Task | Command (on the node) |
+|---|---|
+| Backup now | `ops/backup.sh` |
+| Restore latest | `ops/restore.sh` |
+| Health | `ops/healthcheck.sh http://127.0.0.1` |
+| Rotate app DB password | `ops/rotate-app-password.sh` |
+| Prove DB roles | `ops/db-roles-test.sh` |
+| Load test (HPA) | `ops/load.sh http://127.0.0.1/ 180 50` |
+
+## Troubleshooting: the app is down
+
+```bash
+ops/healthcheck.sh http://127.0.0.1                       # what exactly fails
+kubectl -n dv-zhaniya-abuova-4424 get pods -o wide         # CrashLoopBackOff? Pending? ImagePullBackOff?
+kubectl -n dv-zhaniya-abuova-4424 describe pod <pod>       # events: probes, OOMKilled, image pull
+kubectl -n dv-zhaniya-abuova-4424 logs deploy/dv-zhaniya-abuova-4424-app --tail=50
+kubectl -n dv-zhaniya-abuova-4424 logs dv-zhaniya-abuova-4424-mysql-0 --tail=50
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/readyz   # 503 = DB or S3 not reachable
+sudo ss -tlnp | grep -E ':80|:443|:6443'                   # is Traefik / k3s listening
+sudo journalctl -u k3s --since "15 min ago" | tail -50      # k3s itself
+free -m; df -h /                                           # memory / disk
+ops/deploy.sh <tag>   # ImagePullBackOff after a lab restart: refreshes the ECR pull secret
+```
+
+## Decisions and cost
+
+* [ADR 0001 k3s single node](docs/adr/0001-k3s-single-node.md) ·
+  [0002 Fluent Bit to CloudWatch](docs/adr/0002-logging-fluentbit-cloudwatch.md) ·
+  [0003 secrets SSM + sync](docs/adr/0003-secrets-ssm-sync.md) ·
+  [0004 backups](docs/adr/0004-backups-s3-systemd-timer.md) ·
+  [0005 self-hosted runner](docs/adr/0005-cicd-self-hosted-runner.md)
+* [Cost estimate and teardown](docs/cost.md) · [Security exceptions](docs/security-exceptions.md) · [CHANGELOG](CHANGELOG.md)
+
+## Local development
+
+```bash
+cp .env.example .env
+docker compose --profile mysql up --build     # app on http://localhost:8000
+```
