@@ -8,7 +8,7 @@ source "$(dirname "$0")/env.sh"
 need aws kubectl
 
 tmp=$(mktemp -d); chmod 700 "$tmp"; trap 'rm -rf "$tmp"' EXIT
-get() { aws ssm get-parameter --name "$SSM_PATH/$1" --with-decryption --query Parameter.Value --output text > "$tmp/$2"
+get() { aws ssm get-parameter --name "$SSM_PATH/$1" --with-decryption --query Parameter.Value --output text | tr -d "\n" > "$tmp/$2"
         [[ $(cat "$tmp/$2") != placeholder* ]] || die "$SSM_PATH/$1 is still a placeholder: run ops/init-secrets.sh"; }
 
 kubectl get ns "$NAMESPACE" >/dev/null 2>&1 || kubectl create ns "$NAMESPACE"
