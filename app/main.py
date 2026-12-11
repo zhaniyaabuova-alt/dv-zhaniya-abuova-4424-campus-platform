@@ -108,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"<!doctype html><title>{html.escape(settings.app_name)}</title>"
             f"<h1>{html.escape(settings.app_name)}</h1>"
             f"<p>Owner: <b>{html.escape(settings.app_owner)}</b></p>"
+            "<p>Find a partner to practise a language: post what you speak and what you want to learn.</p>"
             f"<p>Version {html.escape(settings.app_version)} · served by {html.escape(HOSTNAME)}</p>"
         )
 
