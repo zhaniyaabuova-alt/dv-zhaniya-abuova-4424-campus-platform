@@ -1,0 +1,50 @@
+# Alert rules with my variant thresholds:
+#   alert_error_rate_pct = 4   -> 5xx error rate > 4 %
+#   alert_p95_ms         = 400 -> p95 latency > 400 ms
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dv-zhaniya-abuova-4424-alerts
+  namespace: dv-zhaniya-abuova-4424
+spec:
+  groups:
+    - name: dv-zhaniya-abuova-4424.rules
+      rules:
+        - alert: CampusHighErrorRate
+          expr: |
+            100 * sum(rate(http_requests_total{namespace="dv-zhaniya-abuova-4424", status=~"5.."}[2m]))
+              / clamp_min(sum(rate(http_requests_total{namespace="dv-zhaniya-abuova-4424"}[2m])), 0.001)
+              > 4
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "5xx error rate above 4 %"
+            description: "Error rate is {{ $value | printf \"%.1f\" }} % (threshold 4 %)."
+        - alert: CampusHighLatencyP95
+          expr: |
+            1000 * histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{namespace="dv-zhaniya-abuova-4424", route!="/metrics"}[5m]))
+            ) > 400
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "p95 latency above 400 ms"
+            description: "p95 is {{ $value | printf \"%.0f\" }} ms (threshold 400 ms)."
+        - alert: CampusMySQLDown
+          expr: mysql_up{namespace="dv-zhaniya-abuova-4424"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "MySQL is down"
+            description: "mysqld-exporter cannot connect to MySQL."
+        - alert: CampusPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="dv-zhaniya-abuova-4424"}[15m]) > 3
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} restarts often"
+            description: "More than 3 restarts in 15 minutes."
