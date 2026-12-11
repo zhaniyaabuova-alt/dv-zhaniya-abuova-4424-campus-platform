@@ -1,0 +1,16 @@
+# ClusterIP only: MySQL is reachable inside the cluster, never from the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dv-zhaniya-abuova-4424-mysql
+  namespace: dv-zhaniya-abuova-4424
+  labels:
+    app: dv-zhaniya-abuova-4424-mysql
+spec:
+  type: ClusterIP
+  selector:
+    app: dv-zhaniya-abuova-4424-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql

@@ -1,0 +1,93 @@
+# db_engine = mysql, self-hosted in the cluster (not RDS). Data on a PersistentVolumeClaim.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dv-zhaniya-abuova-4424-mysql
+  namespace: dv-zhaniya-abuova-4424
+  labels:
+    app: dv-zhaniya-abuova-4424-mysql
+spec:
+  serviceName: dv-zhaniya-abuova-4424-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dv-zhaniya-abuova-4424-mysql
+  template:
+    metadata:
+      labels:
+        app: dv-zhaniya-abuova-4424-mysql
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mysql
+          image: mysql:8.4.6
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: dv-zhaniya-abuova-4424-mysql-secrets, key: MYSQL_ROOT_PASSWORD } }
+            - name: MYSQL_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: dv-zhaniya-abuova-4424-mysql-secrets, key: MYSQL_ADMIN_PASSWORD } }
+            - name: MYSQL_APP_RW_PASSWORD
+              valueFrom: { secretKeyRef: { name: dv-zhaniya-abuova-4424-mysql-secrets, key: MYSQL_APP_RW_PASSWORD } }
+            - name: MYSQL_APP_RO_PASSWORD
+              valueFrom: { secretKeyRef: { name: dv-zhaniya-abuova-4424-mysql-secrets, key: MYSQL_APP_RO_PASSWORD } }
+            - name: MYSQL_EXPORTER_PASSWORD
+              valueFrom: { secretKeyRef: { name: dv-zhaniya-abuova-4424-mysql-secrets, key: MYSQL_EXPORTER_PASSWORD } }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: conf
+              mountPath: /etc/mysql/conf.d
+              readOnly: true
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent"]
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: init
+          configMap:
+            name: dv-zhaniya-abuova-4424-mysql-init
+        - name: conf
+          configMap:
+            name: dv-zhaniya-abuova-4424-mysql-conf
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 5Gi

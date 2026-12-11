@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dv-zhaniya-abuova-4424-app
+  namespace: dv-zhaniya-abuova-4424
+  labels:
+    app: dv-zhaniya-abuova-4424-app
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: dv-zhaniya-abuova-4424-app
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # never go below 2 ready pods -> zero failed requests
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: dv-zhaniya-abuova-4424-app
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ecr-pull
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: IMAGE_PLACEHOLDER   # replaced by ops/deploy.sh with <ecr>:<git-sha or semver>
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: dv-zhaniya-abuova-4424-app-config
+          env:
+            - name: APP_VERSION
+              value: VERSION_PLACEHOLDER
+            - name: GIT_SHA
+              value: SHA_PLACEHOLDER
+            - name: DB_PASSWORD_FILE
+              value: /run/secrets/app/DB_PASSWORD
+            - name: SECRET_KEY_FILE
+              value: /run/secrets/app/SECRET_KEY
+          volumeMounts:
+            - name: app-secrets
+              mountPath: /run/secrets/app
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /app/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              # give Traefik time to remove the pod from endpoints before it stops
+              exec:
+                command: ["python", "-c", "import time; time.sleep(5)"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: app-secrets
+          secret:
+            secretName: dv-zhaniya-abuova-4424-app-secrets
+            defaultMode: 0400
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          emptyDir: {}

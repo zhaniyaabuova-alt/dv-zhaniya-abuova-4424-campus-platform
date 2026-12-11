@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: dv-zhaniya-abuova-4424-app
+  namespace: dv-zhaniya-abuova-4424
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: dv-zhaniya-abuova-4424-app
