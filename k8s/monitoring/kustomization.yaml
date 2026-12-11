@@ -1,0 +1,18 @@
+# Monitoring objects for my app (the Prometheus/Grafana stack itself is installed by Helm:
+# ops/install-monitoring.sh with monitoring/kube-prometheus-stack-values.yaml)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - mysqld-exporter.yaml
+  - servicemonitor-app.yaml
+  - prometheus-rules.yaml
+configMapGenerator:
+  - name: dv-zhaniya-abuova-4424-grafana-dashboard
+    namespace: monitoring
+    files:
+      - dashboards/campus-red.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+generatorOptions:
+  disableNameSuffixHash: true

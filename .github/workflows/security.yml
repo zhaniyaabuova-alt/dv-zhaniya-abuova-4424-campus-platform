@@ -36,3 +36,34 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
+  iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install checkov==3.4.14
+      # Terraform + Kubernetes manifests; skipped checks and reasons: .checkov.yaml, docs/security-exceptions.md
+      - run: checkov --config-file .checkov.yaml
+  password-policy:
+    runs-on: ubuntu-latest
+    env:
+      DB_URL: sqlite:////tmp/ci.db
+      STORAGE_BACKEND: local
+      BUCKET: /tmp/uploads
+      PASSWORD_MIN_LENGTH: "15"   # my variant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Start the app (throw-away SECRET_KEY generated in the job)
+        run: |
+          export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          nohup uvicorn app.main:app --port 8000 > /tmp/app.log 2>&1 &
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8000/healthz && break; sleep 1; done
+      - name: Weak passwords must fail, strong must pass
+        run: ops/check-password-policy.sh http://127.0.0.1:8000

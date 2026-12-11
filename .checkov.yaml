@@ -1,0 +1,34 @@
+# IaC scan settings (CI job "iac" in .github/workflows/security.yml).
+# Every skipped check has a reason in docs/security-exceptions.md.
+directory:
+  - infra/terraform
+  - k8s
+framework:
+  - terraform
+  - kubernetes
+compact: true
+quiet: true
+skip-check:
+  # --- Terraform: cost / Learner Lab limits ---
+  - CKV_AWS_337   # SSM SecureString uses the AWS-managed KMS key, a customer CMK costs $1/month
+  - CKV_AWS_158   # CloudWatch log group with the default encryption, no CMK (cost)
+  - CKV_AWS_338   # log retention 7 days on purpose (free tier 5 GB), not 1 year
+  - CKV2_AWS_11   # VPC flow logs need an IAM role for the flow-logs service; Learner Lab cannot create roles
+  - CKV_AWS_18    # S3 access logging would need a 3rd bucket; not needed for a student project
+  - CKV_AWS_144   # cross-region replication doubles storage cost; Learner Lab allows only us-east-1
+  - CKV2_AWS_62   # S3 event notifications are not used
+  - CKV_AWS_260   # port 80 must be public: it is the ingress (the only public entry)
+  - CKV_AWS_394   # AZ data source: we use only names[0], the set expanding does not change anything
+  # --- Terraform: false positives with for_each (the settings exist in registry_storage.tf) ---
+  - CKV_AWS_300
+  - CKV2_AWS_6
+  - CKV_AWS_21
+  - CKV_AWS_145
+  # --- Kubernetes ---
+  - CKV_K8S_14    # image is IMAGE_PLACEHOLDER in git; ops/deploy.sh sets <ecr>:<sha|semver>
+  - CKV_K8S_43    # we pin immutable ECR tags (IMMUTABLE repo) instead of digests
+  - CKV_K8S_15    # IfNotPresent: tags are immutable, and pods must restart after Learner Lab restarts even if the ECR token expired
+  - CKV_K8S_22    # official mysql image needs a writable root filesystem
+  - CKV_K8S_35    # official mysql / mysqld-exporter images read passwords only from env
+  - CKV_K8S_40    # official mysql image runs as uid 999 (non-root)
+  - CKV2_K8S_6    # NetworkPolicy protects MySQL; app/exporter pods are reached by Traefik and Prometheus
