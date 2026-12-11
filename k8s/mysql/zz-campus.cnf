@@ -1,0 +1,5 @@
+[mysqld]
+# small VM: keep memory low
+innodb_buffer_pool_size = 256M
+max_connections = 100
+performance_schema = ON

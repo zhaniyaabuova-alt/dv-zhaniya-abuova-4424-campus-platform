@@ -1,0 +1,6 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dv-zhaniya-abuova-4424
+  labels:
+    owner: zhaniya-abuova-s23068299

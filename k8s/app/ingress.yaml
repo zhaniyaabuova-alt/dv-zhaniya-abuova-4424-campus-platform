@@ -1,0 +1,18 @@
+# Traefik (built into k3s) is the only public entry: http://<elastic-ip>/
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dv-zhaniya-abuova-4424-app
+  namespace: dv-zhaniya-abuova-4424
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dv-zhaniya-abuova-4424-app
+                port:
+                  name: http
