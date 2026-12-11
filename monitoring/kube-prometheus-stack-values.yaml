@@ -1,0 +1,63 @@
+# Helm values for prometheus-community/kube-prometheus-stack (installed by ops/install-monitoring.sh).
+# Small footprint for one t3.large node.
+fullnameOverride: dv-zhaniya-abuova-4424-mon
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 64Mi }
+
+grafana:
+  admin:
+    existingSecret: dv-zhaniya-abuova-4424-grafana-admin   # created by ops/sync-secrets.sh from SSM
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsEnabled: false   # keep only my dashboards + a few
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+    datasources:
+      defaultDatasourceEnabled: true
+      uid: prometheus
+  ingress:
+    enabled: false   # ops/install-monitoring.sh turns it on with host grafana.<elastic-ip>.nip.io
+    ingressClassName: traefik
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    # pick up ServiceMonitors / PrometheusRules from every namespace, without Helm labels
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1Gi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 96Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { memory: 64Mi }
+
+# k3s runs these inside the k3s process; the default scrapes would just show as down.
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
