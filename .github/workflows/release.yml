@@ -1,0 +1,39 @@
+# Release: tag v* -> the image of that commit gets the semver tag in ECR ->
+# deploy to "prod" only after a manual approval (GitHub Environment "prod" with a required reviewer).
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: [self-hosted, linux, dv-zhaniya-abuova-4424]
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Make sure the SHA image exists
+        run: ops/build-push.sh "${{ steps.v.outputs.sha }}"
+      - name: Add the semver tag to the same image
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ops/retag.sh "${{ steps.v.outputs.sha }}" "$TAG"
+
+  deploy-prod:
+    needs: publish
+    runs-on: [self-hosted, linux, dv-zhaniya-abuova-4424]
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - run: ops/sync-secrets.sh
+      - env:
+          TAG: ${{ github.ref_name }}
+        run: ops/deploy.sh "$TAG"
+      - run: ops/healthcheck.sh http://127.0.0.1

@@ -1,0 +1,31 @@
+# Rollback in one workflow run: Actions -> rollback -> Run workflow -> enter a tag that exists in ECR
+# (e.g. v0.2.0 or a 7-char SHA). Needs the same approval as a prod deploy.
+name: rollback
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to roll back to (semver or git SHA)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: [self-hosted, linux, dv-zhaniya-abuova-4424]
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy the old tag
+        env:
+          TAG: ${{ inputs.image_tag }}   # passed as env, not pasted into the script (no injection)
+        run: |
+          [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{7})$ ]] || { echo "bad tag: $TAG"; exit 1; }
+          ops/deploy.sh "$TAG"
+      - run: ops/healthcheck.sh http://127.0.0.1
+      - run: kubectl -n dv-zhaniya-abuova-4424 rollout history deploy/dv-zhaniya-abuova-4424-app
