@@ -1,0 +1,32 @@
+#!/bin/bash
+# VM bootstrap (runs once at first boot as root). Rendered by Terraform.
+set -euo pipefail
+exec > >(tee -a /var/log/${prefix}-bootstrap.log) 2>&1
+echo "bootstrap start: $(date -u)"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y git jq curl unzip ca-certificates docker.io
+apt-get install -y hey || echo "hey not available, use the curl loop in ops/load.sh"
+usermod -aG docker ubuntu
+systemctl enable --now docker
+
+# AWS CLI v2 (uses the instance profile, no keys on disk)
+curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+unzip -q /tmp/awscliv2.zip -d /tmp && /tmp/aws/install --update
+mkdir -p /home/ubuntu/.aws
+printf '[default]\nregion = ${region}\n' > /home/ubuntu/.aws/config
+chown -R ubuntu:ubuntu /home/ubuntu/.aws
+
+# k3s single node (cluster variant: k3s-1-node). Traefik ingress and metrics-server are built in.
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --node-name ${prefix}-node1 --write-kubeconfig-mode 644 --secrets-encryption" sh -
+echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' > /etc/profile.d/k3s.sh
+
+# Helm
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+# Project checkout for ops scripts and the backup timer
+git clone ${github_repo} /opt/campus || true
+chown -R ubuntu:ubuntu /opt/campus
+
+echo "bootstrap done: $(date -u)"
