@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dv-zhaniya-abuova-4424-mysqld-exporter
+  namespace: dv-zhaniya-abuova-4424
+  labels:
+    app: dv-zhaniya-abuova-4424-mysqld-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dv-zhaniya-abuova-4424-mysqld-exporter
+  template:
+    metadata:
+      labels:
+        app: dv-zhaniya-abuova-4424-mysqld-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: prom/mysqld-exporter:v0.17.2
+          imagePullPolicy: IfNotPresent
+          args:
+            - --mysqld.address=dv-zhaniya-abuova-4424-mysql:3306
+            - --mysqld.username=exporter
+          env:
+            - name: MYSQLD_EXPORTER_PASSWORD
+              valueFrom: { secretKeyRef: { name: dv-zhaniya-abuova-4424-mysql-secrets, key: MYSQL_EXPORTER_PASSWORD } }
+          ports:
+            - name: metrics
+              containerPort: 9104
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          livenessProbe:
+            httpGet: { path: /, port: metrics }
+          readinessProbe:
+            httpGet: { path: /, port: metrics }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dv-zhaniya-abuova-4424-mysqld-exporter
+  namespace: dv-zhaniya-abuova-4424
+  labels:
+    app: dv-zhaniya-abuova-4424-mysqld-exporter
+spec:
+  selector:
+    app: dv-zhaniya-abuova-4424-mysqld-exporter
+  ports:
+    - name: metrics
+      port: 9104
+      targetPort: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dv-zhaniya-abuova-4424-mysqld-exporter
+  namespace: dv-zhaniya-abuova-4424
+spec:
+  selector:
+    matchLabels:
+      app: dv-zhaniya-abuova-4424-mysqld-exporter
+  endpoints:
+    - port: metrics
+      interval: 15s
