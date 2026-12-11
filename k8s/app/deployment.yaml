@@ -29,6 +29,7 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -95,7 +96,7 @@ spec:
         - name: app-secrets
           secret:
             secretName: dv-zhaniya-abuova-4424-app-secrets
-            defaultMode: 0400
+            defaultMode: 0440
         - name: tmp
           emptyDir: {}
         - name: data
