@@ -1,0 +1,33 @@
+# CD: every merge to main -> build -> push to ECR with the git SHA tag -> deploy to k3s.
+# Runs on a self-hosted runner on the k3s node: AWS access comes from the node's
+# LabInstanceProfile (no cloud keys in GitHub). Only push events can start it (not PRs from forks).
+name: cd
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-main:
+    runs-on: [self-hosted, linux, dv-zhaniya-abuova-4424]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image tag = short git SHA
+        id: v
+        run: echo "sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Build and push to ECR
+        run: ops/build-push.sh "${{ steps.v.outputs.sha }}"
+      - name: Sync secrets from SSM Parameter Store
+        run: ops/sync-secrets.sh
+      - name: Deploy
+        run: ops/deploy.sh "${{ steps.v.outputs.sha }}" "main-${{ steps.v.outputs.sha }}"
+      - name: Health check
+        run: ops/healthcheck.sh http://127.0.0.1
